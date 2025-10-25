@@ -1,0 +1,96 @@
+# This file defines our 10 services.
+# For Module 1, we are only starting the core infrastructure:
+# zookeeper, kafka, timescaledb, and redis.
+# We will add the others in the next modules.
+
+services:
+  # Zookeeper is required by Kafka to manage its cluster state
+  zookeeper:
+    image: confluentinc/cp-zookeeper:7.6.1
+    hostname: zookeeper
+    container_name: zookeeper
+    ports:
+      - "2181:2181"
+    environment:
+      ZOOKEEPER_CLIENT_PORT: 2181
+      ZOOKEEPER_TICK_TIME: 2000
+    networks:
+      - odyssey-net
+
+  # Kafka is our high-throughput data bus
+  kafka:
+    image: confluentinc/cp-kafka:7.6.1
+    hostname: kafka
+    container_name: kafka
+    depends_on:
+      - zookeeper
+    ports:
+      # Port for clients inside the docker network
+      - "9092:9092"
+      # Port for clients (like our future API) running on the Codespace host
+      - "29092:29092"
+    environment:
+      KAFKA_BROKER_ID: 1
+      KAFKA_ZOOKEEPER_CONNECT: 'zookeeper:2181'
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: PLAINTEXT:PLAINTEXT,PLAINTEXT_HOST:PLAINTEXT
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:9092,PLAINTEXT_HOST://localhost:29092
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: 0
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+    networks:
+      - odyssey-net
+
+  # TimescaleDB is our time-series database for market data, trades, etc.
+  timescaledb:
+    image: timescale/timescaledb-ha:pg16-latest
+    hostname: timescaledb
+    container_name: timescaledb
+    ports:
+      - "5432:5432"
+    environment:
+      POSTGRES_PASSWORD: "password" # Use a strong password in production
+      POSTGRES_USER: "postgres"
+      POSTGRES_DB: "odyssey"
+    volumes:
+      - timescaledb-data:/var/lib/postgresql/data
+    networks:
+      - odyssey-net
+
+  # Redis is our high-speed cache for risk rules and temporary state
+  redis:
+    image: redis:7.2-alpine
+    hostname: redis
+    container_name: redis
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis-data:/data
+    networks:
+      - odyssey-net
+
+  # --- We will add these services in the next modules ---
+  # data-ingestor:
+  #   ...
+  # data-processor:
+  #   ...
+  # ml-strategy-core:
+  #   ...
+  # risk-manager:
+  #   ...
+  # execution-engine:
+  #   ...
+  # web-api:
+  #   ...
+  # frontend:
+  #   ...
+
+# Volumes to persist our data
+volumes:
+  timescaledb-data:
+  redis-data:
+
+# The network that allows all our services to talk to each other
+networks:
+  odyssey-net:
+    driver: bridge
